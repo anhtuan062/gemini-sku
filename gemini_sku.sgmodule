@@ -1,0 +1,14 @@
+#!name=Gemini SKU Rewrite
+#!desc=Dò và đổi SKU Google One / Gemini (Shadowrocket)
+#!system=ios
+
+[Rule]
+# Chặn UDP 443 để ép HTTP/3 hạ về TCP/HTTPS giúp MITM bắt được gói tin
+AND,((PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP
+
+[Script]
+# Thay script-path bằng link raw GitHub/jsDelivr của anh, hoặc để tên file nếu lưu local trong Shadowrocket
+gemini-sku = type=http-response,pattern=^https:\/\/one\.google\.com\/,requires-body=1,max-size=0,script-path=gemini_sku.js
+
+[MITM]
+hostname = %APPEND% one.google.com
