@@ -32,21 +32,24 @@ var CONFIG = {
 // ============ SUA O DAY ============
 // Chon 1 trong 2 kieu doi (bo comment nhom muon dung, comment nhom con lai).
 var MAP = [
-  // --- Kieu A: doi sang goi "_eft" ---
-  ["g1.ios.ai.2tb.m.ip_1mo_90p.acq", "g1.ios.2tb.ai.m.1month_eft"],
-  ["g1.ios.ai.2tb.m.ip_1mo_90p", "g1.ios.2tb.ai.m.1month_eft"],
-  ["g1.ios.ai.2tb.m.ip_3mo_75p.acq", "g1.ios.2tb.ai.m.1month_eft"],
-  ["g1.ios.ai.2tb.m.1month_ip_90p.acq", "g1.ios.2tb.ai.m.1month_eft"],
-  ["g1.ios.ai.2tb.m.1month_ip_90p", "g1.ios.2tb.ai.m.1month_eft"],
-  ["g1.ios.2tb.ai.m", "g1.ios.2tb.ai.m.1month_eft"]
+  // --- Kieu B: doi sang goi 3 thang 99p (DANG BAT) ---
+  ["g1.ios.ai.2tb.m.ip_1mo_90p.acq", "com.google.gemini.2tb.ai.m.3month_ip_99p"],
+  ["g1.ios.ai.2tb.m.ip_1mo_90p", "com.google.gemini.2tb.ai.m.3month_ip_99p"],
+  ["g1.ios.ai.2tb.m.ip_3mo_75p.acq", "com.google.gemini.2tb.ai.m.3month_ip_99p"],
+  ["g1.ios.ai.2tb.m.1month_ip_90p.acq", "com.google.gemini.2tb.ai.m.3month_ip_99p"],
+  ["g1.ios.2tb.ai.m", "com.google.gemini.2tb.ai.m.3month_ip_99p"],
+  ["com.google.gemini.2tb.ai.m.1month_ip_99p", "com.google.gemini.2tb.ai.m.3month_ip_99p"],
+  ["com.google.gemini.2tb.ai.m.1month_ip_90p", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
+  // Neu nut Pro khong bat bang thanh toan, co the bo // dong duoi de goi qua nut Ultra 20TB (cach PR #8):
+  // ,["g1.ios.20tb.m.v2", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
 
-  // --- Kieu B: doi sang goi 3 thang (bo dau // o duoi va comment Kieu A neu muon dung) ---
-  // ,["g1.ios.ai.2tb.m.ip_1mo_90p.acq", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
-  // ,["g1.ios.ai.2tb.m.ip_3mo_75p.acq", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
-  // ,["g1.ios.ai.2tb.m.1month_ip_90p.acq", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
-  // ,["g1.ios.2tb.ai.m", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
-  // ,["com.google.gemini.2tb.ai.m.1month_ip_99p", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
-  // ,["com.google.gemini.2tb.ai.m.1month_ip_90p", "com.google.gemini.2tb.ai.m.3month_ip_99p"]
+  // --- Kieu A: doi sang goi "_eft" (dang tat) ---
+  // ,["g1.ios.ai.2tb.m.ip_1mo_90p.acq", "g1.ios.2tb.ai.m.1month_eft"]
+  // ,["g1.ios.ai.2tb.m.ip_1mo_90p", "g1.ios.2tb.ai.m.1month_eft"]
+  // ,["g1.ios.ai.2tb.m.ip_3mo_75p.acq", "g1.ios.2tb.ai.m.1month_eft"]
+  // ,["g1.ios.ai.2tb.m.1month_ip_90p.acq", "g1.ios.2tb.ai.m.1month_eft"]
+  // ,["g1.ios.ai.2tb.m.1month_ip_90p", "g1.ios.2tb.ai.m.1month_eft"]
+  // ,["g1.ios.2tb.ai.m", "g1.ios.2tb.ai.m.1month_eft"]
 ];
 
 // Regex nhan dien chuoi giong productId (dung cho che do DO)
@@ -78,15 +81,26 @@ var MAP_RE = (function () {
 })();
 
 // Thay chuoi trong 1 string (khop nguyen SKU, khong thay chong cheo), tra ve [chuoi_moi, so_lan]
-function subStr(s) {
+function subStr(s, matched) {
   if (!MAP_RE || typeof s !== "string" || !s) return [s, 0];
   var hits = 0;
   MAP_RE.lastIndex = 0;
   var out = s.replace(MAP_RE, function (match, prefix, sku) {
     hits += 1;
+    if (matched) matched[sku] = (matched[sku] || 0) + 1;
     return prefix + MAP_TABLE[sku];
   });
   return [out, hits];
+}
+
+function formatMatched(matched) {
+  var lines = [];
+  for (var sku in matched) {
+    if (Object.prototype.hasOwnProperty.call(matched, sku)) {
+      lines.push(sku + " (x" + matched[sku] + ") -> " + MAP_TABLE[sku]);
+    }
+  }
+  return lines.join("\n");
 }
 
 // Duyet de quy JSON 1 luot: thay trong value va key, dong thoi dem so lan khop
@@ -100,14 +114,14 @@ function walk(node, state) {
     var o = {};
     for (var k in node) {
       if (!Object.prototype.hasOwnProperty.call(node, k)) continue;
-      var nk = subStr(k);
+      var nk = subStr(k, state.matched);
       state.hits += nk[1];
       o[nk[0]] = walk(node[k], state);
     }
     return o;
   }
   if (typeof node === "string") {
-    var ns = subStr(node);
+    var ns = subStr(node, state.matched);
     state.hits += ns[1];
     return ns[0];
   }
@@ -255,12 +269,13 @@ function sniff(url, body) {
   try {
     var obj = JSON.parse(body);
     if (obj !== null && typeof obj === "object") {
-      var state = { hits: 0 };
+      var state = { hits: 0, matched: {} };
       var walked = walk(obj, state);
       if (state.hits > 0) {
         var nb = JSON.stringify(walked);
-        console.log("[gemini_sku] JSON: " + state.hits + " thay the <- " + url);
-        notify("Gemini SKU đã đổi", state.hits + " lượt (JSON)", url || "one.google.com");
+        var detail = formatMatched(state.matched);
+        console.log("[gemini_sku] JSON: " + state.hits + " thay the <- " + url + "\n" + detail);
+        notify("Gemini SKU đã đổi", state.hits + " lượt (JSON)", detail || url || "one.google.com");
         $done({ body: nb });
         return;
       }
@@ -273,10 +288,12 @@ function sniff(url, body) {
   }
 
   // 2) raw string replace
-  var r = subStr(body);
+  var rawMatched = {};
+  var r = subStr(body, rawMatched);
   if (r[1] > 0) {
-    console.log("[gemini_sku] raw: " + r[1] + " thay the <- " + url);
-    notify("Gemini SKU đã đổi", r[1] + " lượt (raw)", url || "one.google.com");
+    var rawDetail = formatMatched(rawMatched);
+    console.log("[gemini_sku] raw: " + r[1] + " thay the <- " + url + "\n" + rawDetail);
+    notify("Gemini SKU đã đổi", r[1] + " lượt (raw)", rawDetail || url || "one.google.com");
     $done({ body: r[0] });
   } else {
     $done({});
